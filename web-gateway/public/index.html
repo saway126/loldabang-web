@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>롤다방 겨울 캠프</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "/vendor/react.js",
+          "react-dom": "/vendor/react-dom.js",
+          "react-dom/client": "/vendor/react-dom-client.js",
+          "react/jsx-runtime": "/vendor/react-jsx-runtime.js"
+        }
+      }
+    </script>
+    <style>
+      :root {
+        font-family: "Pretendard", "Spoqa Han Sans Neo", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #e7f4ff;
+        background-color: #061226;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background-image:
+          radial-gradient(circle at 20% 20%, rgba(120, 169, 255, 0.22), transparent 55%),
+          radial-gradient(circle at 85% 10%, rgba(121, 215, 255, 0.18), transparent 50%),
+          linear-gradient(160deg, #071733 0%, #0e1f42 34%, #1b355f 100%);
+        color: inherit;
+        overflow-x: hidden;
+        position: relative;
+      }
+
+      body::before,
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background-repeat: repeat;
+        background-image:
+          radial-gradient(1px 1px at 20px 20px, rgba(255, 255, 255, 0.65) 0, transparent 55%),
+          radial-gradient(1.5px 1.5px at 10px 10px, rgba(255, 255, 255, 0.4) 0, transparent 60%),
+          radial-gradient(2px 2px at 30px 30px, rgba(255, 255, 255, 0.5) 0, transparent 65%);
+        transform: translate3d(0, 0, 0);
+        animation: snowfall 45s linear infinite;
+        opacity: 0.55;
+      }
+
+      body::after {
+        animation-duration: 25s;
+        background-size: 160px 160px, 220px 220px, 280px 280px;
+        opacity: 0.35;
+      }
+
+      @keyframes snowfall {
+        from {
+          background-position: 0 0, 0 0, 0 0;
+        }
+        to {
+          background-position: 0 800px, 0 500px, 0 350px;
+        }
+      }
+
+      main {
+        width: min(960px, 94vw);
+        margin: 0 auto;
+        padding: clamp(3rem, 5vw, 5rem) clamp(1.25rem, 3vw, 3rem);
+        position: relative;
+        z-index: 1;
+      }
+
+      .page {
+        display: flex;
+        flex-direction: column;
+        gap: clamp(2.5rem, 4vw, 4rem);
+      }
+
+      .hero {
+        display: grid;
+        gap: 1.5rem;
+        text-align: center;
+        padding: clamp(2.5rem, 5vw, 4.5rem);
+        border-radius: 32px;
+        background: linear-gradient(135deg, rgba(88, 126, 247, 0.58), rgba(18, 34, 68, 0.8));
+        box-shadow: 0 24px 46px rgba(11, 18, 45, 0.45);
+        border: 1px solid rgba(173, 211, 255, 0.25);
+        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: blur(18px);
+      }
+
+      .hero-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        max-width: max-content;
+        margin: 0 auto;
+        padding: 0.4rem 1rem;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.15);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        font-size: 0.9rem;
+        letter-spacing: 0.05em;
+      }
+
+      .hero-title {
+        margin: 0;
+        font-size: clamp(2.5rem, 6vw, 3.75rem);
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+      }
+
+      .hero-subtitle {
+        margin: 0 auto;
+        max-width: 620px;
+        font-size: clamp(1rem, 3vw, 1.25rem);
+        line-height: 1.8;
+        color: rgba(228, 244, 255, 0.9);
+      }
+
+      .cta-group {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 1rem;
+      }
+
+      .stat-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 1rem;
+        margin-top: 0.5rem;
+      }
+
+      .stat-pill {
+        min-width: 170px;
+        padding: 0.85rem 1.2rem;
+        border-radius: 18px;
+        background: rgba(4, 15, 36, 0.45);
+        border: 1px solid rgba(138, 184, 255, 0.22);
+        display: grid;
+        justify-items: center;
+        gap: 0.35rem;
+        box-shadow: 0 12px 24px rgba(4, 12, 28, 0.35);
+      }
+
+      .stat-pill strong {
+        font-size: 1.05rem;
+        color: #f4fbff;
+        letter-spacing: 0.04em;
+      }
+
+      .stat-pill span {
+        font-size: 0.85rem;
+        color: rgba(211, 233, 255, 0.72);
+      }
+
+      .primary-button,
+      .ghost-link {
+        padding: 0.85rem 1.65rem;
+        border-radius: 999px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        transition: transform 180ms ease, box-shadow 180ms ease, background 180ms ease;
+        border: none;
+        cursor: pointer;
+        text-decoration: none;
+      }
+
+      .primary-button {
+        background: linear-gradient(135deg, #6fa8ff 0%, #9f7bff 100%);
+        color: #0b1225;
+        box-shadow: 0 16px 28px rgba(105, 161, 255, 0.4);
+      }
+
+      .primary-button:hover,
+      .primary-button:focus-visible {
+        transform: translateY(-2px);
+        box-shadow: 0 22px 34px rgba(120, 185, 255, 0.45);
+      }
+
+      .primary-button:disabled {
+        opacity: 0.65;
+        cursor: progress;
+        box-shadow: none;
+      }
+
+      .ghost-link {
+        background: rgba(255, 255, 255, 0.12);
+        color: #f3fbff;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+      }
+
+      .ghost-link:hover,
+      .ghost-link:focus-visible {
+        background: rgba(255, 255, 255, 0.22);
+        transform: translateY(-1px);
+      }
+
+      .section {
+        display: grid;
+        gap: 1rem;
+        background: rgba(9, 19, 45, 0.55);
+        border-radius: 28px;
+        padding: clamp(1.75rem, 3vw, 2.5rem);
+        border: 1px solid rgba(132, 174, 255, 0.18);
+        box-shadow: 0 18px 32px rgba(7, 16, 36, 0.4);
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+      }
+
+      .section-title {
+        margin: 0;
+        font-size: clamp(1.5rem, 3.2vw, 2.15rem);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+      }
+
+      .section-description {
+        margin: 0;
+        color: rgba(209, 233, 255, 0.88);
+        line-height: 1.7;
+        font-size: 0.98rem;
+      }
+
+      .status-card {
+        display: grid;
+        gap: 1rem;
+        border-radius: 22px;
+        padding: 1.5rem;
+        background: rgba(21, 38, 74, 0.8);
+        border: 1px solid rgba(129, 176, 255, 0.25);
+      }
+
+      .status-card.is-ok {
+        border-color: rgba(123, 220, 197, 0.55);
+        box-shadow: inset 0 0 0 1px rgba(123, 220, 197, 0.25);
+      }
+
+      .status-card.is-error {
+        border-color: rgba(255, 162, 176, 0.55);
+      }
+
+      .status-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem 1.5rem;
+        font-size: 0.9rem;
+        color: rgba(213, 235, 255, 0.78);
+      }
+
+      .status-meta strong {
+        color: #b7dcff;
+        font-weight: 700;
+      }
+
+      .status-payload {
+        margin: 0;
+        padding: 1rem;
+        border-radius: 16px;
+        background: rgba(8, 18, 40, 0.88);
+        font-family: "IBM Plex Mono", "Fira Code", monospace;
+        font-size: 0.85rem;
+        color: rgba(196, 227, 255, 0.88);
+        overflow-x: auto;
+      }
+
+      .error-banner {
+        padding: 0.85rem 1rem;
+        border-radius: 14px;
+        background: rgba(255, 144, 156, 0.22);
+        border: 1px solid rgba(255, 156, 176, 0.45);
+        color: #ffe5ea;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+
+      .feature-grid {
+        display: grid;
+        gap: 1.5rem;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      }
+
+      .feature-card {
+        display: grid;
+        gap: 0.75rem;
+        padding: 1.5rem;
+        border-radius: 20px;
+        background: rgba(14, 32, 68, 0.78);
+        border: 1px solid rgba(150, 198, 255, 0.2);
+        box-shadow: 0 16px 24px rgba(6, 15, 32, 0.4);
+      }
+
+      .feature-card h3 {
+        margin: 0;
+        font-size: 1.15rem;
+        letter-spacing: 0.05em;
+        color: #f6fbff;
+      }
+
+      .feature-card p {
+        margin: 0;
+        color: rgba(209, 233, 255, 0.85);
+        line-height: 1.6;
+        font-size: 0.96rem;
+      }
+
+      .season-grid {
+        display: grid;
+        gap: 1.25rem;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      }
+
+      .season-card {
+        padding: 1.3rem 1.5rem;
+        border-radius: 18px;
+        background: rgba(18, 36, 74, 0.72);
+        border: 1px solid rgba(168, 210, 255, 0.18);
+      }
+
+      .season-card h4 {
+        margin: 0 0 0.6rem;
+        font-size: 1.05rem;
+        color: #e9f5ff;
+      }
+
+      .season-card p {
+        margin: 0;
+        color: rgba(204, 227, 255, 0.85);
+        line-height: 1.6;
+        font-size: 0.95rem;
+      }
+
+      .footer {
+        text-align: center;
+        font-size: 0.85rem;
+        color: rgba(190, 213, 244, 0.68);
+        margin-top: 1rem;
+      }
+
+      @media (max-width: 640px) {
+        .hero {
+          padding: 2.25rem 1.85rem;
+        }
+
+        .status-meta {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="root" class="page"></div>
+    </main>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
+

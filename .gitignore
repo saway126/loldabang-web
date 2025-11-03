@@ -1,0 +1,5 @@
+node_modules/
+web-gateway/data/*.db
+web-gateway/data/*.sqlite
+**/.env
+

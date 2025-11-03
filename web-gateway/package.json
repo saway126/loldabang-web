@@ -1,0 +1,30 @@
+{
+  "name": "loldabang-web-gateway",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cloud Run facing proxy and static frontend server for LOL Dabang winter season.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "NODE_ENV=development node server.js",
+    "bundle:vendor": "node scripts/bundle-vendor.mjs",
+    "postinstall": "node scripts/setup-better-sqlite3.cjs",
+    "setup:sqlite": "node scripts/setup-better-sqlite3.cjs",
+    "rebuild:sqlite": "node scripts/rebuild-better-sqlite3.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.0.1",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "node-fetch": "^2.6.9"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
+}
+
