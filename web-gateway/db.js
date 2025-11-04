@@ -56,6 +56,10 @@ CREATE TABLE IF NOT EXISTS team_members (
   FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
   FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS idx_matches_played_at ON matches(played_at);
+CREATE INDEX IF NOT EXISTS idx_match_players_match ON match_players(match_id);
+CREATE INDEX IF NOT EXISTS idx_match_players_player ON match_players(player_id);
 `);
 
 function normaliseTag(raw) {
@@ -117,6 +121,43 @@ SELECT match_id, played_at, winner
 FROM matches
 ORDER BY datetime(played_at) DESC
 LIMIT 1
+`);
+
+const matchByIdStmt = db.prepare(`
+SELECT m.match_id, m.played_at, m.winner, m.notes,
+       GROUP_CONCAT(CASE WHEN mp.team = 'A' THEN p.riot_tag END, '\n') AS team_a,
+       GROUP_CONCAT(CASE WHEN mp.team = 'B' THEN p.riot_tag END, '\n') AS team_b
+FROM matches m
+LEFT JOIN match_players mp ON mp.match_id = m.match_id
+LEFT JOIN players p ON p.id = mp.player_id
+WHERE m.match_id = ?
+GROUP BY m.match_id
+`);
+
+const recentMatchesStmt = db.prepare(`
+SELECT m.match_id, m.played_at, m.winner, m.notes,
+       GROUP_CONCAT(CASE WHEN mp.team = 'A' THEN p.riot_tag END, '\n') AS team_a,
+       GROUP_CONCAT(CASE WHEN mp.team = 'B' THEN p.riot_tag END, '\n') AS team_b
+FROM matches m
+LEFT JOIN match_players mp ON mp.match_id = m.match_id
+LEFT JOIN players p ON p.id = mp.player_id
+GROUP BY m.match_id
+ORDER BY datetime(m.played_at) DESC
+LIMIT @limit OFFSET @offset
+`);
+
+const matchesByPlayerStmt = db.prepare(`
+SELECT m.match_id, m.played_at, m.winner, m.notes,
+       GROUP_CONCAT(CASE WHEN mp_all.team = 'A' THEN p_all.riot_tag END, '\n') AS team_a,
+       GROUP_CONCAT(CASE WHEN mp_all.team = 'B' THEN p_all.riot_tag END, '\n') AS team_b
+FROM match_players mp_self
+JOIN matches m ON m.match_id = mp_self.match_id
+LEFT JOIN match_players mp_all ON mp_all.match_id = m.match_id
+LEFT JOIN players p_all ON p_all.id = mp_all.player_id
+WHERE mp_self.player_id = @playerId
+GROUP BY m.match_id
+ORDER BY datetime(m.played_at) DESC
+LIMIT @limit
 `);
 
 const seedPlayerStmt = db.prepare(`
@@ -384,6 +425,47 @@ function getDebugStats() {
   };
 }
 
+function splitTeamString(value) {
+  return value
+    ? value
+        .split('\n')
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+    : [];
+}
+
+function formatMatchRow(row) {
+  if (!row) return null;
+  return {
+    matchId: row.match_id,
+    playedAt: row.played_at,
+    winner: row.winner,
+    notes: row.notes || null,
+    teamA: splitTeamString(row.team_a),
+    teamB: splitTeamString(row.team_b)
+  };
+}
+
+function listRecentMatches({ limit = 20, offset = 0 } = {}) {
+  const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), 100) : 20;
+  const safeOffset = Number.isFinite(offset) && offset >= 0 ? Math.floor(offset) : 0;
+  return recentMatchesStmt.all({ limit: safeLimit, offset: safeOffset }).map(formatMatchRow);
+}
+
+function getMatchById(matchId) {
+  if (!matchId) return null;
+  const row = matchByIdStmt.get(matchId);
+  return row ? formatMatchRow(row) : null;
+}
+
+function getRecentMatchesForTag(tag, limit = 5) {
+  if (!tag || typeof tag !== 'string') return [];
+  const row = selectPlayerByTagStmt.get(normaliseTag(tag));
+  if (!row) return [];
+  const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), 25) : 5;
+  return matchesByPlayerStmt.all({ playerId: row.id, limit: safeLimit }).map(formatMatchRow);
+}
+
 module.exports = {
   normaliseTag,
   fetchPlayers,
@@ -393,6 +475,9 @@ module.exports = {
   listTeams,
   getTeamByName,
   getTopPlayers,
-  getDebugStats
+  getDebugStats,
+  listRecentMatches,
+  getMatchById,
+  getRecentMatchesForTag
 };
 

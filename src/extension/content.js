@@ -11,11 +11,14 @@
     typeof window !== 'undefined' && typeof window.__LOL_DABANG_GATEWAY_ORIGIN__ === 'string'
       ? window.__LOL_DABANG_GATEWAY_ORIGIN__.trim()
       : null;
-  const fallbackOrigin =
-    typeof window !== 'undefined' && window.location
-      ? window.location.origin
-      : 'https://web-gateway-886894446495.asia-northeast3.run.app';
-  const API_BASE = (runtimeConfiguredOrigin || fallbackOrigin).replace(/\/$/, '');
+  const DEFAULT_GATEWAY_ORIGIN = 'https://web-gateway-886894446495.asia-northeast3.run.app';
+  const SANITISED_RUNTIME_ORIGIN =
+    runtimeConfiguredOrigin &&
+    !/loldabang-production\.up\.railway\.app/i.test(runtimeConfiguredOrigin)
+      ? runtimeConfiguredOrigin
+      : null;
+
+  const API_BASE = (SANITISED_RUNTIME_ORIGIN || DEFAULT_GATEWAY_ORIGIN).replace(/\/$/, '');
 
   if (window[INIT_FLAG]) {
     console.debug('[loldabang-ext] already initialized, skip');

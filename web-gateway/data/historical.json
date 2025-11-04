@@ -1,0 +1,102 @@
+{
+  "historical-001": {
+    "matchId": "historical-001",
+    "winner": "A",
+    "teamA": [
+      "종 하#현 진",
+      "채팅차단감정표현#채팅차단",
+      "반로환동#무아의경지",
+      "지건킹보고배움#원딜",
+      "보석바밤바#8637"
+    ],
+    "teamB": [
+      "부 우#KR1",
+      "청춘만화#무진이",
+      "경쟁사#KR1 강",
+      "일#0703",
+      "시스템오류#퉤 사"
+    ],
+    "notes": "imported from historical log",
+    "playedAt": "2025-11-04T14:01:00.329Z"
+  },
+  "historical-002": {
+    "matchId": "historical-002",
+    "winner": "A",
+    "teamA": [
+      "리 오#1026",
+      "monglong#dream 태",
+      "인#1109",
+      "찐수으#1114 사랑이 작은",
+      "오빠#0227"
+    ],
+    "teamB": [
+      "부 우#KR1",
+      "청춘만화#무진이",
+      "경쟁사#KR1 강",
+      "일#0703",
+      "시스템오류#퉤 사"
+    ],
+    "notes": "imported from historical log",
+    "playedAt": "2025-11-04T14:01:00.330Z"
+  },
+  "historical-003": {
+    "matchId": "historical-003",
+    "winner": "A",
+    "teamA": [
+      "부 우#KR1",
+      "청춘만화#무진이",
+      "경쟁사#KR1 강",
+      "일#0703",
+      "시스템오류#퉤 사"
+    ],
+    "teamB": [
+      "정 민#0611",
+      "lllIIlIIIIII#KR1 정",
+      "인#0 2",
+      "보석바밤바전용숟가락#봐주세요",
+      "너가뭔데#6667"
+    ],
+    "notes": "imported from historical log",
+    "playedAt": "2025-11-04T14:01:00.330Z"
+  },
+  "historical-004": {
+    "matchId": "historical-004",
+    "winner": "B",
+    "teamA": [
+      "종 하#현 진",
+      "채팅차단감정표현#채팅차단",
+      "반로환동#무아의경지",
+      "지건킹보고배움#원딜",
+      "보석바밤바#8637"
+    ],
+    "teamB": [
+      "정 민#0611",
+      "lllIIlIIIIII#KR1 정",
+      "인#0 2",
+      "보석바밤바전용숟가락#봐주세요",
+      "너가뭔데#6667"
+    ],
+    "notes": "imported from historical log",
+    "playedAt": "2025-11-04T14:01:00.330Z"
+  },
+  "historical-005": {
+    "matchId": "historical-005",
+    "winner": "B",
+    "teamA": [
+      "정 민#0611",
+      "lllIIlIIIIII#KR1 정",
+      "인#0 2",
+      "보석바밤바전용숟가락#봐주세요",
+      "너가뭔데#6667"
+    ],
+    "teamB": [
+      "리 오#1026",
+      "monglong#dream 태",
+      "인#1109",
+      "찐수으#1114 사랑이 작은",
+      "오빠#0227"
+    ],
+    "notes": "imported from historical log",
+    "playedAt": "2025-11-04T14:01:00.330Z"
+  }
+}

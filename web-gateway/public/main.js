@@ -1,8 +1,10 @@
 // web-gateway/public/main.js
 // React-free bundlerless SPA that consumes the Express proxy endpoints.
 
-import React, { useMemo, useState } from "react";
+import React from "react";
 import ReactDOMClient from "react-dom/client";
+
+const { useMemo, useState } = React;
 
 const h = React.createElement;
 

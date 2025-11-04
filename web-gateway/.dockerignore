@@ -1,0 +1,14 @@
+node_modules
+npm-debug.log
+.npmrc
+.DS_Store
+data
+
+# Git context
+.git
+.gitignore
+
+# Local environment files
+.env
+.env.*
+

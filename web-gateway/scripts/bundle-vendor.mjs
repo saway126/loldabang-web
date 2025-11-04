@@ -1,24 +1,26 @@
 import { build } from "esbuild";
 
-const targets = [
-  { entry: "react", outfile: "public/vendor/react.js" },
-  { entry: "react-dom", outfile: "public/vendor/react-dom.js" },
-  { entry: "react-dom/client", outfile: "public/vendor/react-dom-client.js" },
-  { entry: "react/jsx-runtime", outfile: "public/vendor/react-jsx-runtime.js" }
-];
+const entryPoints = {
+  react: "react",
+  "react-dom": "react-dom",
+  "react-dom-client": "react-dom/client",
+  "react-jsx-runtime": "react/jsx-runtime"
+};
 
-for (const { entry, outfile } of targets) {
-  await build({
-    entryPoints: [entry],
-    bundle: true,
-    format: "esm",
-    platform: "browser",
-    define: {
-      "process.env.NODE_ENV": '"production"'
-    },
-    minify: true,
-    outfile
-  });
-  console.log(`Built ${outfile}`);
-}
+await build({
+  entryPoints,
+  bundle: true,
+  splitting: true,
+  format: "esm",
+  platform: "browser",
+  outdir: "public/vendor",
+  entryNames: "[name]",
+  chunkNames: "shared/[name]-[hash]",
+  define: {
+    "process.env.NODE_ENV": '"production"'
+  },
+  minify: true
+});
+
+console.log("Built React vendor bundles with shared chunks.");
 

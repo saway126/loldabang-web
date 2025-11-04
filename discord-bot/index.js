@@ -15,18 +15,20 @@ const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
 const WEB_GATEWAY_URL = process.env.WEB_GATEWAY_URL;
 const GUILD_ID = process.env.DISCORD_GUILD_ID;
 
-if (!TOKEN) {
-  console.error('DISCORD_BOT_TOKEN is not set. Aborting.');
-  process.exit(1);
+function assertEnv(value, name, { required = false } = {}) {
+  if (!value && required) {
+    console.error(`${name} is not set. Aborting.`);
+    process.exit(1);
+  }
+  if (!value) {
+    console.warn(`[bot] ${name} is missing.`);
+  }
+  return value;
 }
 
-if (!WEBHOOK_SECRET) {
-  console.warn('[bot] WEBHOOK_SECRET is missing. Webhook calls will be rejected.');
-}
-
-if (!WEB_GATEWAY_URL) {
-  console.warn('[bot] WEB_GATEWAY_URL is missing. Webhook calls will fail.');
-}
+assertEnv(TOKEN, 'DISCORD_BOT_TOKEN', { required: true });
+assertEnv(WEBHOOK_SECRET, 'WEBHOOK_SECRET');
+assertEnv(WEB_GATEWAY_URL, 'WEB_GATEWAY_URL');
 
 const client = new Client({
   intents: [
@@ -105,6 +107,52 @@ const slashCommands = [
     ]
   },
   {
+    name: 'history',
+    description: '최근 경기 기록을 확인합니다.',
+    options: [
+      {
+        name: 'limit',
+        description: '가져올 경기 수 (기본 5, 최대 10)',
+        type: 4,
+        required: false,
+        min_value: 1,
+        max_value: 10
+      }
+    ]
+  },
+  {
+    name: 'match',
+    description: '특정 match_id로 경기 정보를 확인합니다.',
+    options: [
+      {
+        name: 'match_id',
+        description: '조회할 match_id',
+        type: 3,
+        required: true
+      }
+    ]
+  },
+  {
+    name: 'player',
+    description: '플레이어 상세 정보와 최근 경기를 확인합니다.',
+    options: [
+      {
+        name: 'tag',
+        description: '닉네임#태그 형태로 입력해 주세요.',
+        type: 3,
+        required: true
+      },
+      {
+        name: 'match_limit',
+        description: '최근 경기를 몇 건까지 볼지 (기본 5, 최대 10)',
+        type: 4,
+        required: false,
+        min_value: 1,
+        max_value: 10
+      }
+    ]
+  },
+  {
     name: 'teamregister',
     description: '팀을 등록하고 멤버의 시드 MMR을 설정합니다.',
     options: [
@@ -137,23 +185,29 @@ const slashCommands = [
 client.once('ready', async () => {
   console.log(`[bot] Logged in as ${client.user.tag}`);
 
-  try {
-    if (GUILD_ID) {
-      const guild = await client.guilds.fetch(GUILD_ID);
+  const guildIds = process.env.DISCORD_GUILD_IDS
+    ? process.env.DISCORD_GUILD_IDS.split(',').map((id) => id.trim()).filter(Boolean)
+    : (GUILD_ID ? [GUILD_ID.trim()] : []);
+
+  if (guildIds.length === 0) {
+    console.warn('[bot] DISCORD_GUILD_IDS 또는 DISCORD_GUILD_ID가 설정되지 않았습니다. 슬래시 명령이 전역 등록되며 반영까지 최대 1시간이 걸립니다.');
+  }
+
+  for (const id of guildIds) {
+    try {
+      const guild = await client.guilds.fetch(id);
       await guild.commands.set(slashCommands);
       console.log(`[bot] Slash commands 등록 완료 (guild: ${guild.name})`);
-      try {
-        await client.application.commands.set(slashCommands);
-        console.log('[bot] Slash commands 전역 등록 완료 (적용까지 최대 1시간 소요)');
-      } catch (error) {
-        console.warn('[bot] Global slash command 등록 실패', error);
-      }
-    } else {
-      await client.application.commands.set(slashCommands);
-      console.log('[bot] Slash commands 등록 완료 (global, 적용까지 최대 1시간 소요)');
+    } catch (error) {
+      console.warn(`[bot] Slash commands 등록 실패 (guildId: ${id})`, error);
     }
+  }
+
+  try {
+    await client.application.commands.set(slashCommands);
+    console.log('[bot] Slash commands 전역 등록 완료 (적용까지 최대 1시간 소요)');
   } catch (error) {
-    console.warn('[bot] Slash command 등록 실패', error);
+    console.warn('[bot] Global slash command 등록 실패', error);
   }
 });
 
@@ -213,6 +267,28 @@ async function fetchDebugSummary() {
   return callGateway('/api/debug/summary', { method: 'GET' });
 }
 
+async function fetchRecentMatches(limit) {
+  const query = typeof limit === 'number' && !Number.isNaN(limit)
+    ? `?limit=${Math.min(Math.max(limit, 1), 10)}`
+    : '';
+  return callGateway(`/api/matches${query}`, { method: 'GET' });
+}
+
+async function fetchMatchDetail(matchId) {
+  const safeId = encodeURIComponent(matchId.trim());
+  return callGateway(`/api/matches/${safeId}`, { method: 'GET' });
+}
+
+async function fetchPlayerStats(tags, { includeMatches = false, matchLimit } = {}) {
+  const params = new URLSearchParams();
+  params.set('tags', tags.join(','));
+  if (includeMatches) params.set('includeMatches', '1');
+  if (typeof matchLimit === 'number' && !Number.isNaN(matchLimit)) {
+    params.set('matchLimit', String(matchLimit));
+  }
+  return callGateway(`/api/players?${params.toString()}`, { method: 'GET' });
+}
+
 function formatTeamField(title, team, avg) {
   const lines = team.map((p) => `• ${p.riotTag} — ${p.mmr.toFixed(1)}`);
   return {
@@ -232,6 +308,69 @@ function buildBalanceEmbed(balance) {
       formatTeamField('팀 B', balance.teamB, balance.avgB)
     )
     .setTimestamp(new Date());
+}
+
+function formatKoreanDate(iso) {
+  if (!iso) return '시간 정보 없음';
+  try {
+    return new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+  } catch (error) {
+    return iso;
+  }
+}
+
+function formatMatchSummary(match) {
+  const status = match.winner === 'A' ? '팀 A 승' : '팀 B 승';
+  const lines = [
+    `🕒 ${formatKoreanDate(match.playedAt)}`,
+    `A: ${match.teamA.join(', ')}`,
+    `B: ${match.teamB.join(', ')}`
+  ];
+  if (match.notes) {
+    lines.push(`메모: ${match.notes}`);
+  }
+  return {
+    title: `${match.matchId} · ${status}`,
+    body: lines.join('\n')
+  };
+}
+
+function buildHistoryEmbed(matches, limit = matches.length) {
+  const embed = new EmbedBuilder()
+    .setColor(0x6fa8ff)
+    .setTitle('📜 최근 경기 기록')
+    .setTimestamp(new Date());
+
+  matches
+    .slice(0, Math.min(limit, 10))
+    .forEach((match) => {
+    const summary = formatMatchSummary(match);
+    embed.addFields({ name: summary.title, value: summary.body });
+    });
+
+  return embed;
+}
+
+function buildMatchEmbed(match) {
+  const summary = formatMatchSummary(match);
+  return new EmbedBuilder()
+    .setColor(0x6fa8ff)
+    .setTitle(`📌 경기 상세: ${summary.title}`)
+    .setDescription(summary.body)
+    .setTimestamp(new Date(match.playedAt || Date.now()));
+}
+
+function formatPlayerMatches(matches, limit = 5) {
+  if (!matches || !matches.length) {
+    return '최근 경기 기록이 없습니다.';
+  }
+  return matches
+    .slice(0, Math.min(limit, 10))
+    .map((match) => {
+      const summary = formatMatchSummary(match);
+      return `**${summary.title}**\n${summary.body}`;
+    })
+    .join('\n\n');
 }
 
 client.on('messageCreate', async (message) => {
@@ -300,6 +439,91 @@ client.on('messageCreate', async (message) => {
     } catch (error) {
       console.error('[bot] !debug failed', error);
       await message.reply('디버그 정보를 가져오지 못했어요.');
+    }
+    return;
+  }
+
+  if (content.startsWith('!history')) {
+    const parts = content.split(/\s+/).slice(1);
+    const limit = parts.length ? Number(parts[0]) : undefined;
+    try {
+      const { matches } = await fetchRecentMatches(limit);
+      if (!matches.length) {
+        await message.reply('등록된 경기 기록이 아직 없습니다. `/record` 명령으로 첫 경기를 기록해 보세요.');
+        return;
+      }
+      const embed = buildHistoryEmbed(matches, limit || matches.length);
+      await message.reply({ embeds: [embed] });
+    } catch (error) {
+      console.error('[bot] !history failed', error);
+      const details = error.body ? ` (서버 응답: ${error.body})` : '';
+      await message.reply(`경기 기록을 불러오지 못했어요.${details}`);
+    }
+    return;
+  }
+
+  if (content.startsWith('!match')) {
+    const matchId = content.split(/\s+/)[1];
+    if (!matchId) {
+      await message.reply('사용법: `!match match-id`');
+      return;
+    }
+    try {
+      const match = await fetchMatchDetail(matchId);
+      const embed = buildMatchEmbed(match);
+      await message.reply({ embeds: [embed] });
+    } catch (error) {
+      console.error('[bot] !match failed', error);
+      if (error.status === 404) {
+        await message.reply('해당 match_id를 찾을 수 없어요. 입력한 값을 다시 확인해 주세요.');
+        return;
+      }
+      const details = error.body ? ` (서버 응답: ${error.body})` : '';
+      await message.reply(`경기 정보를 불러오지 못했어요.${details}`);
+    }
+    return;
+  }
+
+  if (content.startsWith('!player')) {
+    const raw = content.replace('!player', '').trim();
+    if (!raw) {
+      await message.reply('사용법: `!player 닉네임#태그 [최근경기수]`');
+      return;
+    }
+    const tokens = raw.split(/\s+/);
+    let matchLimit = undefined;
+    const maybeLimit = Number(tokens[tokens.length - 1]);
+    if (tokens.length > 1 && !Number.isNaN(maybeLimit)) {
+      matchLimit = maybeLimit;
+      tokens.pop();
+    }
+    const tag = tokens.join(' ').trim();
+    if (!tag.includes('#')) {
+      await message.reply('`닉네임#태그` 형식으로 입력해 주세요. 예: `!player 홍길동#KR1 5`');
+      return;
+    }
+    try {
+      const { players } = await fetchPlayerStats([tag], { includeMatches: true, matchLimit });
+      if (!players.length) {
+        await message.reply('해당 플레이어를 찾을 수 없어요. 먼저 경기를 기록해 주세요.');
+        return;
+      }
+      const player = players[0];
+      const embed = new EmbedBuilder()
+        .setColor(0x6fa8ff)
+        .setTitle(`👤 ${player.riotTag}`)
+        .setDescription(`MMR ${player.mmr.toFixed(1)}점 · ${player.wins}승 ${player.losses}패 (${player.games}경기)`)
+        .addFields({
+          name: '최근 경기',
+          value: formatPlayerMatches(player.matches, matchLimit || 5)
+        })
+        .setTimestamp(new Date());
+
+      await message.reply({ embeds: [embed] });
+    } catch (error) {
+      console.error('[bot] !player failed', error);
+      const details = error.body ? ` (서버 응답: ${error.body})` : '';
+      await message.reply(`플레이어 정보를 불러오지 못했어요.${details}`);
     }
     return;
   }
@@ -436,6 +660,73 @@ client.on('interactionCreate', async (interaction) => {
       console.error('[bot] /ranking failed', error);
       const details = error.body ? `\n서버 응답: ${error.body}` : '';
       await interaction.followUp({ content: `랭킹 정보를 가져오지 못했어요.${details}`, ephemeral: true });
+    }
+    return;
+  }
+
+  if (interaction.commandName === 'history') {
+    const limit = interaction.options.getInteger('limit') || undefined;
+    await interaction.deferReply({ ephemeral: false });
+    try {
+      const { matches } = await fetchRecentMatches(limit);
+      if (!matches.length) {
+        await interaction.editReply('등록된 경기 기록이 아직 없습니다. `/record` 명령으로 첫 경기를 기록해 보세요.');
+        return;
+      }
+      const embed = buildHistoryEmbed(matches, limit || matches.length);
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      console.error('[bot] /history failed', error);
+      const details = error.body ? `\n서버 응답: ${error.body}` : '';
+      await interaction.editReply({ content: `경기 기록을 불러오지 못했어요.${details}` });
+    }
+    return;
+  }
+
+  if (interaction.commandName === 'match') {
+    const matchId = interaction.options.getString('match_id');
+    await interaction.deferReply({ ephemeral: false });
+    try {
+      const match = await fetchMatchDetail(matchId);
+      const embed = buildMatchEmbed(match);
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      console.error('[bot] /match failed', error);
+      if (error.status === 404) {
+        await interaction.editReply({ content: '해당 match_id를 찾을 수 없어요. 입력한 값을 다시 확인해 주세요.' });
+        return;
+      }
+      const details = error.body ? `\n서버 응답: ${error.body}` : '';
+      await interaction.editReply({ content: `경기 정보를 불러오지 못했어요.${details}` });
+    }
+    return;
+  }
+
+  if (interaction.commandName === 'player') {
+    const tag = interaction.options.getString('tag');
+    const matchLimit = interaction.options.getInteger('match_limit') || undefined;
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      const { players } = await fetchPlayerStats([tag], { includeMatches: true, matchLimit });
+      if (!players.length) {
+        await interaction.editReply({ content: '해당 플레이어를 찾을 수 없어요. 먼저 경기를 기록해 주세요.' });
+        return;
+      }
+      const player = players[0];
+      const embed = new EmbedBuilder()
+        .setColor(0x6fa8ff)
+        .setTitle(`👤 ${player.riotTag}`)
+        .setDescription(`MMR ${player.mmr.toFixed(1)}점 · ${player.wins}승 ${player.losses}패 (${player.games}경기)`)
+        .addFields({
+          name: '최근 경기',
+          value: formatPlayerMatches(player.matches, matchLimit || 5)
+        })
+        .setTimestamp(new Date());
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      console.error('[bot] /player failed', error);
+      const details = error.body ? `\n서버 응답: ${error.body}` : '';
+      await interaction.editReply({ content: `플레이어 정보를 불러오지 못했어요.${details}` });
     }
     return;
   }

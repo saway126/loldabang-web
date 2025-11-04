@@ -20,16 +20,81 @@ const {
   listTeams,
   getTeamByName,
   getTopPlayers,
-  getDebugStats
+  getDebugStats,
+  listRecentMatches,
+  getMatchById,
+  getRecentMatchesForTag
 } = require('./db');
 
 const app = express();
 
 const PORT = Number(process.env.PORT) || 8080;
-const RAILWAY_BASE_URL = process.env.RAILWAY_BASE_URL || 'https://loldabang-production.up.railway.app';
+
+function normaliseBaseUrl(rawValue, fallback) {
+  if (!rawValue) return fallback;
+  const trimmed = String(rawValue).trim().replace(/^['"]+|['"]+$/g, '');
+  try {
+    const url = new URL(trimmed);
+    return url.origin;
+  } catch (error) {
+    console.warn('[config] Invalid RAILWAY_BASE_URL provided, falling back to default', {
+      provided: rawValue,
+      error: error.message
+    });
+    return fallback;
+  }
+}
+
+const RAILWAY_BASE_URL = normaliseBaseUrl(
+  process.env.RAILWAY_BASE_URL,
+  'https://loldabang-production.up.railway.app'
+);
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || '';
+const ADMIN_API_SECRET = process.env.ADMIN_API_SECRET || WEBHOOK_SECRET || '';
 
 let lastBalanceResult = null;
+function hasValidAdminSecret(req, res) {
+  if (!ADMIN_API_SECRET) {
+    res.status(500).json({ error: 'ADMIN_API_SECRET not configured' });
+    return false;
+  }
+  const provided = req.headers['x-admin-secret'] || req.headers['x-webhook-secret'];
+  if (!provided || provided !== ADMIN_API_SECRET) {
+    res.status(403).json({ error: 'Invalid admin secret' });
+    return false;
+  }
+  return true;
+}
+
+function normaliseMatchEntry(entry = {}, fallbackId) {
+  const safeId = typeof entry.matchId === 'string' && entry.matchId.trim()
+    ? entry.matchId.trim()
+    : fallbackId;
+  const normaliseList = (value) => {
+    if (!Array.isArray(value)) return [];
+    const cleaned = value
+      .map((v) => {
+        if (typeof v === 'string') return v.trim();
+        if (v && typeof v === 'object' && typeof v.riotTag === 'string') {
+          return v.riotTag.trim();
+        }
+        return null;
+      })
+      .filter(Boolean);
+    return Array.from(new Set(cleaned));
+  };
+  return {
+    matchId: safeId,
+    winner: typeof entry.winner === 'string' && ['A', 'B'].includes(entry.winner.trim().toUpperCase())
+      ? entry.winner.trim().toUpperCase()
+      : null,
+    teamA: normaliseList(entry.teamA || entry.team_a),
+    teamB: normaliseList(entry.teamB || entry.team_b),
+    notes: entry.notes || null,
+    playedAt: entry.playedAt || entry.played_at || new Date().toISOString()
+  };
+}
+
 
 app.use(express.json({ limit: '1mb' }));
 
@@ -144,18 +209,48 @@ app.get('/api/players', (req, res) => {
     return res.status(400).json({ error: 'No valid tags provided' });
   }
   try {
+    const includeMatches = typeof req.query.includeMatches === 'string'
+      ? ['1', 'true', 'yes'].includes(req.query.includeMatches.toLowerCase())
+      : Boolean(req.query.includeMatches);
+    const matchLimit = req.query.matchLimit ? Number(req.query.matchLimit) : undefined;
     const players = fetchPlayers(tags).map((row) => ({
       riotTag: row.riot_tag,
       mmr: row.mmr,
       games: row.games,
       wins: row.wins,
       losses: row.losses,
-      lastPlayed: row.last_played
+      lastPlayed: row.last_played,
+      matches: includeMatches ? getRecentMatchesForTag(row.riot_tag, matchLimit) : undefined
     }));
     res.json({ players });
   } catch (error) {
     console.error('[api/players] failed', error);
     res.status(500).json({ error: 'Failed to fetch players', details: error.message });
+  }
+});
+
+app.get('/api/matches', (req, res) => {
+  try {
+    const limit = req.query.limit ? Number(req.query.limit) : undefined;
+    const offset = req.query.offset ? Number(req.query.offset) : undefined;
+    const matches = listRecentMatches({ limit, offset });
+    res.json({ matches });
+  } catch (error) {
+    console.error('[api/matches] list failed', error);
+    res.status(500).json({ error: 'Failed to fetch matches', details: error.message });
+  }
+});
+
+app.get('/api/matches/:matchId', (req, res) => {
+  try {
+    const match = getMatchById(req.params.matchId);
+    if (!match) {
+      return res.status(404).json({ error: 'Match not found' });
+    }
+    res.json(match);
+  } catch (error) {
+    console.error('[api/matches/:matchId] failed', error);
+    res.status(500).json({ error: 'Failed to fetch match', details: error.message });
   }
 });
 
@@ -215,6 +310,7 @@ app.post('/api/matches', (req, res) => {
 
     res.json({
       matchId: safeMatchId,
+      match: getMatchById(safeMatchId),
       updatedPlayers
     });
   } catch (error) {
@@ -293,6 +389,59 @@ app.post('/discord/webhook', (req, res) => {
 
 app.get('/api/last-balance-result', (req, res) => {
   res.json(lastBalanceResult || { message: 'no data yet' });
+});
+
+app.post('/api/admin/matches/import', (req, res) => {
+  if (!hasValidAdminSecret(req, res)) {
+    return;
+  }
+
+  const rawPayload = req.body?.matches ?? req.body;
+  if (!rawPayload || (Array.isArray(rawPayload) && !rawPayload.length)) {
+    return res.status(400).json({ error: 'matches payload is required' });
+  }
+
+  const matches = Array.isArray(rawPayload)
+    ? rawPayload
+    : Object.values(rawPayload);
+
+  const response = {
+    imported: 0,
+    skipped: 0,
+    results: []
+  };
+
+  matches.forEach((entry, index) => {
+    const fallbackId = `import-${Date.now()}-${index}`;
+    const normalised = normaliseMatchEntry(entry, fallbackId);
+
+    if (!normalised.matchId || !normalised.teamA.length || !normalised.teamB.length || !normalised.winner) {
+      response.skipped += 1;
+      response.results.push({ matchId: normalised.matchId || fallbackId, status: 'skipped', reason: 'invalid match payload' });
+      return;
+    }
+
+    try {
+      const result = recordMatch(normalised);
+      response.imported += 1;
+      response.results.push({
+        matchId: normalised.matchId,
+        status: 'imported',
+        updatedPlayers: result,
+        match: getMatchById(normalised.matchId)
+      });
+    } catch (error) {
+      if (error && error.code === 'SQLITE_CONSTRAINT_PRIMARYKEY') {
+        response.skipped += 1;
+        response.results.push({ matchId: normalised.matchId, status: 'skipped', reason: 'duplicate match_id' });
+        return;
+      }
+      response.skipped += 1;
+      response.results.push({ matchId: normalised.matchId, status: 'skipped', reason: error.message });
+    }
+  });
+
+  res.json(response);
 });
 
 app.get('*', (req, res) => {
